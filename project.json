@@ -1,0 +1,12 @@
+{
+ "id": "EOS-L2-LC-FESTIVAL",
+ "code": "EOS_L2_LC",
+ "title": "The Great Communication Festival",
+ "short": "Gamified Level 2 Language & Communication EOS",
+ "subject": "Language & Communication",
+ "level": "L2",
+ "version": "1.0.0",
+ "guideName": "Ms. Maya",
+ "narration": "narration.js",
+ "voiceover": { "clips": "vo/<clip id>.mp3; a line with no clip uses the browser voice" }
+}
