@@ -42,6 +42,14 @@ Two missions collect more than they score:
 
 The full order is kept in the saved state (`activityLog`). It is not in the LMS payload.
 
+## Question audio
+
+Each mission reads its question out on arrival. The options are on screen, but nothing can be tapped, dragged or typed until the clip ends. The bar in the footer follows the clip's real length, so replacing a file in `vo/` needs no other change.
+
+- Muting silences the question but does not shorten the wait.
+- If a clip is missing, blocked or stuck, a timer takes over, so the mission always unlocks.
+- **Hear it again** replays the question without locking the options again.
+
 ## Scoring
 
 The question bank (`js/content.js`) and scoring code (`js/assessment.js`) come from the original assessment: 120 Rank Points, the same bands and the same `ulipsu.eos-result.v1` payload. Learners see no right or wrong feedback until the report. A choice can be changed until Next locks it.

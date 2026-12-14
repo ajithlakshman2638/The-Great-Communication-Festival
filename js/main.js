@@ -13,7 +13,7 @@
     { name: 'Inform & Guide', badge: 'Message Master', pic: 'badge2', bg: 'bg_welcome' },
     { name: 'Express & Inspire', badge: 'Confident Communicator', pic: 'badge3', bg: 'bg_stadium' }
   ];
-  var S = null, host, busy = false, line = 0;
+  var S = null, host, busy = false, line = 0, locked = false;
 
   function esc(s) { return s.replace(/&/g, '&amp;'); }
   function fresh(learnerId) {
@@ -158,9 +158,32 @@
     $('app').dataset.chapter = chapter();
     host.innerHTML = ''; host.className = 'stage-host is-' + S.screen;
     $('stageTitle').textContent = val(sc.title); $('taskText').textContent = val(sc.task);
-    $('btnListen').hidden = S.screen !== 'mission';
+    locked = false; $('btnListen').hidden = $('gate').hidden = S.screen !== 'mission';
     sc.draw(); trail(); buttons();
     void host.offsetWidth; host.classList.add('enter');
+    if (S.screen === 'mission') listenFirst();
+  }
+
+  /* The question is read out first. Everything stays on screen, but nothing in the
+     mission responds until the clip ends; the bar in the footer follows the clip. */
+  function question() {
+    var said = [].map.call(host.querySelectorAll('.bubble p, .leaflet p, .chat, .poster p, .wall p, .tv__cap, button[data-o], .strip'), function (n) { return n.textContent.trim(); });
+    return [$('taskText').textContent].concat(said).map(function (x) { return /[.!?”]$/.test(x) ? x : x + '.'; }).join(' ');
+  }
+  function listenFirst() {
+    var g = $('gate'), root = host.querySelector('.scene');
+    locked = true; root.inert = true; host.classList.add('is-locked'); g.classList.remove('is-open');
+    $('gateText').textContent = 'Listen to the question'; $('btnListen').disabled = true;
+    App.Voice.say(question(), mission().qid, {
+      tick: function (part, left) {
+        var s = Math.ceil(left); $('gateFill').style.width = part * 100 + '%'; $('gateBar').setAttribute('aria-valuenow', Math.round(part * 100));
+        $('gateTime').textContent = s ? Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2) : '';
+      },
+      done: function () {
+        locked = false; root.inert = false; host.classList.remove('is-locked'); g.classList.add('is-open');
+        $('gateText').textContent = 'Your turn! You can answer now.'; $('btnListen').disabled = false; App.sound('place');
+      }
+    });
   }
 
   /* "Mission complete" stamp: the same for every response */
@@ -187,10 +210,14 @@
     fit(); window.addEventListener('resize', fit);
     document.addEventListener('dragstart', function (e) { e.preventDefault(); });
     $('btnNext').onclick = function () { var sc = SCREENS[S.screen]; if (busy || (sc.ready && !sc.ready())) return; App.sound('tap'); sc.go(); };
-    $('btnListen').onclick = function () {
-      var said = [].map.call(host.querySelectorAll('.bubble p, .leaflet p, .chat, .poster p, .wall p, .tv__cap, button[data-o], .strip'), function (n) { return n.textContent.trim(); });
-      App.Voice.say([$('taskText').textContent].concat(said).map(function (x) { return /[.!?”]$/.test(x) ? x : x + '.'; }).join(' '), mission().qid);
-    };
+    $('btnListen').onclick = function () { App.Voice.say(question(), mission().qid); };
+    ['pointerdown', 'click', 'keydown'].forEach(function (n) {
+      host.addEventListener(n, function (e) {
+        if (!locked) return;
+        e.stopPropagation(); if (e.key !== 'Tab') e.preventDefault();
+        if (n === 'pointerdown') { var g = $('gate'); g.classList.remove('is-nudged'); void g.offsetWidth; g.classList.add('is-nudged'); }
+      }, true);
+    });
     $('btnSound').onclick = function () {
       var m = App.mute(!App.mute()), b = $('btnSound'); b.classList.toggle('is-muted', m); b.setAttribute('aria-pressed', m);
       b.setAttribute('aria-label', m ? 'Turn sound on' : 'Mute sound'); b.dataset.tip = m ? 'Sound off' : 'Sound on'; if (!m) App.sound('tap');

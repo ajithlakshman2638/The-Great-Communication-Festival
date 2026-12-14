@@ -84,38 +84,85 @@
     }
   };
 
-  /* ---------- voice-over: recorded clip if present, else browser voice ---------- */
-  var clip = null, missing = {}, voice = null;
+  /* ---------- voice-over: recorded clip if present, else browser voice ----------
+     say(text, id)                 plays a line; muting stops it.
+     say(text, id, {tick, done})   a question: tick(part, secondsLeft) follows the clip and
+                                   done() fires when it ends. Muting only silences it, so the
+                                   wait is the same for everyone. If the clip is missing,
+                                   blocked or stuck, a clock of the same length takes over,
+                                   so done() always fires.
+     One <audio> element is reused: iPads only allow later clips on an element the
+     learner has already started with a tap.                                        */
+  var clip = new Audio(), job = null, missing = {}, voice = null, STUCK = 8000;
+  clip.preload = 'auto';
   function pickVoice() {
     var vs = (window.speechSynthesis ? speechSynthesis.getVoices() : []).filter(function (v) { return /^en/i.test(v.lang); });
     var pref = [/en.IN/i, /Google UK English Female/i, /(Libby|Sonia|Aria|Jenny|Zira)/i, /Samantha|Karen/i, /en.GB/i];
     for (var i = 0; i < pref.length; i++) for (var j = 0; j < vs.length; j++) if (pref[i].test(vs[j].name) || pref[i].test(vs[j].lang)) return vs[j];
     return vs[0] || null;
   }
+  function finish(j) {
+    if (job !== j) return;
+    clearInterval(j.timer); job = null; bgmSetVol(BGM_VOL);
+    if (j.on) { j.on.tick(1, 0); j.on.done(); }
+  }
+  function clock(j, since) {   // count down what is left without relying on the audio
+    if (j.from) return;
+    var d = clip.duration, known = j.clip && isFinite(d) && d > 0;
+    j.len = known ? d : j.text.split(/\s+/).length / 2.3 + 1;
+    j.from = (since || Date.now()) - (known ? clip.currentTime * 1000 : 0);
+  }
+  function watch(j) {
+    if (!j.from) {
+      var d = clip.duration, t = clip.currentTime;
+      if (t !== j.last) { j.last = t; j.moved = Date.now(); }
+      if (Date.now() - j.moved > STUCK) clock(j, j.moved);   // the stall counts towards the wait
+      else if (isFinite(d) && d > 0) j.on.tick(Math.min(1, t / d), d - t);
+    }
+    if (j.from) {
+      var gone = (Date.now() - j.from) / 1000;
+      if (gone >= j.len) finish(j); else j.on.tick(gone / j.len, j.len - gone);
+    }
+  }
+  function speak(j) {
+    j.clip = false; if (j.on) clock(j);
+    if (!window.speechSynthesis) { if (!j.on) finish(j); return; }
+    if (muted) return;
+    var u = new SpeechSynthesisUtterance(j.text);
+    voice = voice || pickVoice(); if (voice) { u.voice = voice; u.lang = voice.lang; }
+    u.rate = .96; u.pitch = 1.08;
+    u.onend = function () { if (!j.hushed) finish(j); };
+    u.onerror = function () { if (!j.on) finish(j); };   // a question still has its clock
+    speechSynthesis.speak(u);
+  }
+  clip.onended = function () { if (job && job.clip && clip.ended) finish(job); };
+  clip.onerror = function () { if (job && job.clip) { missing[job.id] = true; speak(job); } };
   App.Voice = {
-    say: function (text, id) {
+    say: function (text, id, on) {
       this.stop();
-      if (muted) return;
-      var self = this;
-      if (id && !missing[id]) {
-        var a = clip = new Audio('vo/' + id + '.mp3');
-        bgmSetVol(BGM_DUCK);
-        a.onended = function () { if (clip === a) { clip = null; bgmSetVol(BGM_VOL); } };
-        a.onerror = function () { missing[id] = true; if (clip === a) { clip = null; bgmSetVol(BGM_VOL); self.say(text); } };
-        var p = a.play(); if (p && p.catch) p.catch(function () { if (clip === a) bgmSetVol(BGM_VOL); });
-        return;
-      }
-      if (!window.speechSynthesis) return;
-      var u = new SpeechSynthesisUtterance(text);
-      voice = voice || pickVoice(); if (voice) { u.voice = voice; u.lang = voice.lang; }
-      u.rate = .96; u.pitch = 1.08;
+      if (muted && !on) return;
+      var j = job = { text: text, id: id, on: on, clip: !!id && !missing[id], last: -1, moved: Date.now() };
       bgmSetVol(BGM_DUCK);
-      u.onend = u.onerror = function () { bgmSetVol(BGM_VOL); };
-      speechSynthesis.speak(u);
+      if (j.clip) {
+        clip.src = 'vo/' + id + '.mp3'; clip.muted = muted;
+        var p = clip.play();
+        if (p && p.catch) p.catch(function (e) { if (job === j && e.name === 'NotAllowedError') { if (on) clock(j); else finish(j); } });
+      } else speak(j);
+      if (on && job === j) { on.tick(0, 0); j.timer = setInterval(function () { watch(j); }, 100); }
     },
-    stop: function () { if (clip) { clip.onerror = null; clip.onended = null; clip.pause(); clip = null; } if (window.speechSynthesis) speechSynthesis.cancel(); bgmSetVol(BGM_VOL); }
+    stop: function () {
+      if (job) clearInterval(job.timer);
+      job = null; clip.pause();
+      if (window.speechSynthesis) speechSynthesis.cancel();
+      bgmSetVol(BGM_VOL);
+    },
+    hush: function (on) {
+      if (job && !job.on) { if (on) this.stop(); return; }
+      clip.muted = on;
+      if (on && job && !job.clip && window.speechSynthesis) { job.hushed = true; speechSynthesis.cancel(); }
+    }
   };
-  App.mute = function (on) { if (on !== undefined) { muted = on; if (on) { App.Voice.stop(); App.Bgm.pause(); } else App.Bgm.start(); } return muted; };
+  App.mute = function (on) { if (on !== undefined) { muted = on; App.Voice.hush(on); if (on) App.Bgm.pause(); else App.Bgm.start(); } return muted; };
 
   /* ---------- drag(el, {onDrop(target), onTap()}) ----------
      Targets are elements with [data-drop]. A short press without moving, or

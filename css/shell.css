@@ -1,7 +1,7 @@
 /* ==========================================================
    shell.css - design tokens, 1280 x 720 stage, top bar,
    buttons and the story / badge / report screens.
-   Top bar, colours and fonts follow the sample project. The footer holds only Next / Continue.
+   Top bar, colours and fonts follow the sample project. The footer holds the question audio bar and Next / Continue.
    ========================================================== */
 @font-face{font-family:"Baloo 2";font-weight:700;font-display:swap;src:url("../Assets/Fonts/baloo-2-700.woff2") format("woff2")}
 @font-face{font-family:"Nunito";font-weight:400;font-display:swap;src:url("../Assets/Fonts/nunito-400.woff2") format("woff2")}
@@ -62,7 +62,15 @@ svg .fill{fill:currentColor;stroke:none}
 .scene__bg{background-size:cover;background-position:center}
 
 /* ---------- footer: the one forward button ---------- */
-.footbar{display:flex;align-items:center;justify-content:flex-end;height:76px;padding:0 20px;background:var(--surface);border-top:2px solid var(--line)} .footbar .btn{min-width:160px}
+.footbar{display:flex;align-items:center;justify-content:flex-end;height:76px;padding:0 20px;background:var(--surface);border-top:2px solid var(--line)} .footbar .btn{min-width:160px;flex-shrink:0}
+/* question audio bar: fills as the voice-over plays, then the mission unlocks */
+.gate{flex:1;display:flex;align-items:center;gap:14px;margin-right:40px;min-width:0}
+.gate__icon{width:34px;height:34px;flex-shrink:0;color:var(--brand);fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round} .gate__waves{animation:waves 1s ease-in-out infinite alternate} @keyframes waves{from{opacity:.25}}
+.gate__main{flex:1;min-width:0} .gate p{display:flex;justify-content:space-between;font-weight:700;font-size:var(--fs-body);line-height:1.25;margin-bottom:6px} .gate b{font-variant-numeric:tabular-nums;color:var(--ink-2)}
+.gate__bar{height:14px;border-radius:9px;background:var(--brand-100);overflow:hidden} .gate__bar i{display:block;height:100%;width:0;border-radius:9px;background:var(--brand)}
+.gate.is-open .gate__bar i{background:var(--c3)} .gate.is-open .gate__waves{animation:none}
+.gate.is-nudged{animation:nudgebar .35s} @keyframes nudgebar{25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+.stage-host.is-locked{cursor:not-allowed} .listen:disabled{opacity:.45;cursor:not-allowed}
 
 /* ---------- buttons ---------- */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 22px;border-radius:var(--r-pill);border:2px solid transparent;font-weight:700;font-size:var(--fs-lead);transition:transform .15s var(--ease),background .2s,opacity .2s;white-space:nowrap}
